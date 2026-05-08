@@ -1,0 +1,138 @@
+# Google Cloud Build CI/CD for SAHARA project
+# Builds and deploys backend and frontend to Cloud Run
+
+substitutions:
+  _PROJECT_ID: sahara-495712
+  _REGION: asia-southeast1
+  _SERVICE_ACCOUNT: sahara@sahara-495712.iam.gserviceaccount.com
+
+steps:
+  # ==================== BACKEND ====================
+  # Build backend Docker image
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-backend'
+    args:
+      - 'build'
+      - '-t'
+      - 'gcr.io/sahara-495712/sahara-backend:${SHORT_SHA}'
+      - '-t'
+      - 'gcr.io/sahara-495712/sahara-backend:latest'
+      - './backend'
+
+  # Push backend Docker image to GCR
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'push-backend'
+    args:
+      - 'push'
+      - '-a'
+      - 'gcr.io/sahara-495712/sahara-backend'
+    waitFor: ['build-backend']
+
+  # Deploy backend to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-backend'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - 'sahara-backend'
+      - '--image'
+      - 'gcr.io/sahara-495712/sahara-backend:${SHORT_SHA}'
+      - '--region'
+      - 'asia-southeast1'
+      - '--project'
+      - 'sahara-495712'
+      - '--service-account'
+      - 'sahara@sahara-495712.iam.gserviceaccount.com'
+      - '--allow-unauthenticated=false'
+      - '--port'
+      - '8001'
+      - '--memory'
+      - '512Mi'
+      - '--cpu'
+      - '1'
+      - '--min-instances'
+      - '0'
+      - '--max-instances'
+      - '10'
+      - '--concurrency'
+      - '80'
+      - '--timeout'
+      - '60s'
+      - '--set-env-vars'
+      - 'GOOGLE_CLOUD_PROJECT=sahara-495712'
+      - '--set-env-vars'
+      - 'GCP_REGION=asia-southeast1'
+      - '--set-env-vars'
+      - 'APP_ENV=production'
+      - '--set-env-vars'
+      - 'APP_DEBUG=false'
+    waitFor: ['push-backend']
+
+  # ==================== FRONTEND ====================
+  # Build frontend Docker image
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'build-frontend'
+    args:
+      - 'build'
+      - '-t'
+      - 'gcr.io/sahara-495712/sahara-frontend:${SHORT_SHA}'
+      - '-t'
+      - 'gcr.io/sahara-495712/sahara-frontend:latest'
+      - './frontend'
+
+  # Push frontend Docker image to GCR
+  - name: 'gcr.io/cloud-builders/docker'
+    id: 'push-frontend'
+    args:
+      - 'push'
+      - '-a'
+      - 'gcr.io/sahara-495712/sahara-frontend'
+    waitFor: ['build-frontend']
+
+  # Deploy frontend to Cloud Run
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'deploy-frontend'
+    entrypoint: 'gcloud'
+    args:
+      - 'run'
+      - 'deploy'
+      - 'sahara-frontend'
+      - '--image'
+      - 'gcr.io/sahara-495712/sahara-frontend:${SHORT_SHA}'
+      - '--region'
+      - 'asia-southeast1'
+      - '--project'
+      - 'sahara-495712'
+      - '--service-account'
+      - 'sahara@sahara-495712.iam.gserviceaccount.com'
+      - '--allow-unauthenticated=false'
+      - '--port'
+      - '3000'
+      - '--memory'
+      - '512Mi'
+      - '--cpu'
+      - '1'
+      - '--min-instances'
+      - '0'
+      - '--max-instances'
+      - '10'
+      - '--concurrency'
+      - '80'
+      - '--timeout'
+      - '60s'
+      - '--set-env-vars'
+      - 'NEXT_PUBLIC_API_URL=https://sahara-backend-sahara-495712.asia-southeast1.run.app'
+      - '--set-env-vars'
+      - 'NEXT_PUBLIC_APP_ENV=production'
+    waitFor: ['push-frontend']
+
+# Store images in GCR
+images:
+  - 'gcr.io/sahara-495712/sahara-backend:${SHORT_SHA}'
+  - 'gcr.io/sahara-495712/sahara-backend:latest'
+  - 'gcr.io/sahara-495712/sahara-frontend:${SHORT_SHA}'
+  - 'gcr.io/sahara-495712/sahara-frontend:latest'
+
+# Timeout for the entire build
+timeout: '1200s'
